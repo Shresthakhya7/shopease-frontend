@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -7,6 +6,13 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/context/cartContext";
 import { apiRequest } from "@/lib/api";
 import ProtectedRoute from "@/components/protectedRoute";
+// STOCK ISSUE
+import StockIssuesAlert from "@/components/stockIssuesAlert";
+import {
+    getStockIssues,
+    isStockError,
+    type StockIssue,
+} from "@/lib/stockIssues";
 
 type DeliveryDetails = {
     fullName: string;
@@ -49,6 +55,9 @@ export default function CheckoutPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    // STOCK ISSUE
+    const [stockIssues, setStockIssues] = useState<StockIssue[] | null>(null);
+
     const [paymentMethod, setPaymentMethod] =
         useState<PaymentMethod>("ESEWA");
 
@@ -74,6 +83,7 @@ export default function CheckoutPage() {
         try {
             setLoading(true);
             setError("");
+            setStockIssues(null); // STOCK ISSUE
 
             const { fullName, phone, address, city } = delivery;
 
@@ -163,6 +173,14 @@ export default function CheckoutPage() {
             HTMLFormElement.prototype.submit.call(form);
 
         } catch (error) {
+            // STOCK ISSUE: expected business case, so show the friendly alert
+            // and skip console.error (it triggers the Next.js error overlay).
+            if (isStockError(error)) {
+                setStockIssues(getStockIssues(error));
+                setLoading(false);
+                return;
+            }
+
             console.error("Checkout error:", error);
 
             setError(
@@ -197,6 +215,14 @@ export default function CheckoutPage() {
                     </div>
                 ) : (
                     <div className="bg-white border rounded-2xl p-7">
+
+                        {/* STOCK ISSUE */}
+                        {stockIssues && (
+                            <StockIssuesAlert
+                                issues={stockIssues}
+                                onResolved={() => setStockIssues(null)}
+                            />
+                        )}
 
                         <h2 className="text-xl font-bold mb-5">
                             Delivery Information

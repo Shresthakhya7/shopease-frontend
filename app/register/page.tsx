@@ -144,6 +144,15 @@ export default function RegisterPage() {
             Login
           </Link>
         </p>
+        <p className="mt-4 text-center text-sm text-gray-600">
+          Want to deliver orders for ShopEase?{" "}
+          <Link
+            href="/delivery/register"
+            className="font-semibold text-blue-600 hover:underline"
+          >
+            Register as Delivery Partner
+          </Link>
+        </p>
       </div>
     </main>
   );

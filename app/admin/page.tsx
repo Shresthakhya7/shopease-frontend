@@ -12,8 +12,6 @@ import {
     ShoppingBag,
     Users,
     Plus,
-    ClipboardList,
-    Pencil,
     RefreshCw,
 } from "lucide-react";
 
@@ -40,25 +38,43 @@ type OrderItem = {
 
 type AdminOrder = {
     id: string;
-    totalAmount: string;
+    totalAmount: number;
     status: string;
-    fullName: string | null;
-    phone: string | null;
-    address: string | null;
-    city: string | null;
+
+    fullName?: string | null;
+    phone?: string | null;
+    address?: string | null;
+    city?: string | null;
+
     createdAt: string;
+
     user: {
         id: string;
         name: string;
         email: string;
     };
+
     items: OrderItem[];
+
     payment: {
         method: string;
         status: string;
-        transactionUuid: string | null;
-        transactionCode: string | null;
-        amount: string;
+        transactionUuid?: string | null;
+        transactionCode?: string | null;
+        amount: number;
+    } | null;
+
+    deliveryJob?: {
+        id: string;
+        status: string;
+        deliveryPersonId: string | null;
+        deliveryPerson: {
+            id: string;
+            name: string;
+        } | null;
+        cashCollectedAt: string | null;
+        cashVerifiedAt: string | null;
+        cashVerifiedById: string | null;
     } | null;
 };
 
@@ -79,12 +95,15 @@ type AdminCustomer = {
 
 export default function AdminPage() {
     const [activeTab, setActiveTab] = useState("overview");
+
     const [products, setProducts] = useState<AdminProduct[]>([]);
     const [loadingProducts, setLoadingProducts] = useState(false);
     const [error, setError] = useState("");
+
     const [orders, setOrders] = useState<AdminOrder[]>([]);
     const [loadingOrders, setLoadingOrders] = useState(false);
     const [orderError, setOrderError] = useState("");
+
     const [selectedOrder, setSelectedOrder] =
         useState<AdminOrder | null>(null);
 
@@ -94,10 +113,7 @@ export default function AdminPage() {
 
     const [selectedCustomer, setSelectedCustomer] =
         useState<AdminCustomer | null>(null);
-
-    const [confirmingPaymentId, setConfirmingPaymentId] =
-        useState<string | null>(null);
-
+    const [verifyingJobId, setVerifyingJobId] = useState<string | null>(null);
 
     useEffect(() => {
         if (activeTab === "overview") {
@@ -106,7 +122,6 @@ export default function AdminPage() {
             fetchCustomers();
         }
     }, [activeTab]);
-
 
     const fetchProducts = async () => {
         try {
@@ -117,7 +132,7 @@ export default function AdminPage() {
                 products: AdminProduct[];
             }>("/products/admin/all");
 
-            setProducts(data.products);
+            setProducts(data.products || []);
         } catch (err) {
             setError(
                 err instanceof Error
@@ -128,12 +143,6 @@ export default function AdminPage() {
             setLoadingProducts(false);
         }
     };
-
-    // useEffect(() => {
-    //     if (activeTab === "products") {
-    //         fetchProducts();
-    //     }
-    // }, [activeTab]);
 
     const handleDeleteProduct = async (id: string) => {
         const confirmed = window.confirm(
@@ -166,9 +175,9 @@ export default function AdminPage() {
             setLoadingOrders(true);
             setOrderError("");
 
-            const data = await apiRequest<{ orders: AdminOrder[] }>(
-                "/orders/admin/all"
-            );
+            const data = await apiRequest<{
+                orders: AdminOrder[];
+            }>("/orders/admin/all");
 
             setOrders(data.orders || []);
         } catch (error) {
@@ -179,39 +188,6 @@ export default function AdminPage() {
             );
         } finally {
             setLoadingOrders(false);
-        }
-    };
-    // useEffect(() => {
-    //     if (activeTab === "orders") {
-    //         fetchOrders();
-    //     }
-    // }, [activeTab]);
-
-    const handleUpdateOrderStatus = async (
-        orderId: string,
-        status: string
-    ) => {
-        try {
-            await apiRequest(`/orders/admin/${orderId}/status`, {
-                method: "PATCH",
-                body: JSON.stringify({ status }),
-            });
-
-            setOrders((prev) =>
-                prev.map((order) =>
-                    order.id === orderId
-                        ? { ...order, status }
-                        : order
-                )
-            );
-
-            alert("Order status updated successfully");
-        } catch (error) {
-            alert(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update order status"
-            );
         }
     };
 
@@ -236,13 +212,6 @@ export default function AdminPage() {
         }
     };
 
-    // useEffect(() => {
-    //     if (activeTab === "customers") {
-    //         fetchCustomers();
-    //     }
-    // }, [activeTab]);
-
-
     const orderStatuses = [
         "PENDING",
         "PROCESSING",
@@ -252,7 +221,9 @@ export default function AdminPage() {
     ];
 
     const getOrderCount = (status: string) => {
-        return orders.filter((order) => order.status === status).length;
+        return orders.filter(
+            (order) => order.status === status
+        ).length;
     };
 
     const recentOrders = [...orders]
@@ -263,49 +234,56 @@ export default function AdminPage() {
         )
         .slice(0, 5);
 
-
-    const handleConfirmCodPayment = async (orderId: string) => {
-        if (confirmingPaymentId) return;
+    const handleVerifyCash = async (jobId: string) => {
+        if (verifyingJobId) return;
 
         const confirmed = window.confirm(
-            "Have you confirmed that the customer paid the cash on delivery?"
+            "Have you physically received and checked the COD cash for this delivery job?"
         );
 
         if (!confirmed) return;
 
         try {
-            setConfirmingPaymentId(orderId);
+            setVerifyingJobId(jobId);
 
-            const response = await apiRequest<{ order: AdminOrder }>(
-                `/orders/admin/${orderId}/payment-status`,
+            const response = await apiRequest<{
+                message?: string;
+            }>(
+                `/delivery/admin/${jobId}/verify-cash`,
                 {
-                    method: "PATCH",
+                    method: "POST",
                 }
             );
 
-            setOrders((previousOrders) =>
-                previousOrders.map((order) =>
-                    order.id === orderId
-                        ? response.order
-                        : order
-                )
+            alert(
+                response.message ||
+                "Cash collection verified successfully."
             );
 
-            alert("COD payment confirmed successfully.");
+            await fetchOrders();
+
+            // Refresh the selected order details too.
+            setSelectedOrder((previous) => {
+                if (!previous) return null;
+
+                const updatedOrder = orders.find(
+                    (order) => order.id === previous.id
+                );
+
+                return updatedOrder || previous;
+            });
         } catch (error) {
-            console.error("COD payment confirmation error:", error);
+            console.error("Cash verification error:", error);
 
             alert(
                 error instanceof Error
                     ? error.message
-                    : "Failed to confirm COD payment."
+                    : "Failed to verify cash collection."
             );
         } finally {
-            setConfirmingPaymentId(null);
+            setVerifyingJobId(null);
         }
     };
-
-
 
     return (
         <ProtectedRoute requiredRole="ADMIN">
@@ -317,6 +295,7 @@ export default function AdminPage() {
                         <h1 className="text-3xl font-bold text-gray-900">
                             Admin Dashboard
                         </h1>
+
                         <p className="mt-2 text-gray-500">
                             Manage your ShopEase store.
                         </p>
@@ -345,7 +324,9 @@ export default function AdminPage() {
                         <DashboardCard
                             title="Active Products"
                             value={String(
-                                products.filter((product) => product.isActive).length
+                                products.filter(
+                                    (product) => product.isActive
+                                ).length
                             )}
                             icon={<LayoutDashboard size={24} />}
                         />
@@ -353,36 +334,37 @@ export default function AdminPage() {
 
                     {/* Navigation Tabs */}
                     <div className="mb-6 flex flex-wrap gap-3">
-                        {["overview", "products", "orders", "customers"].map(
-                            (tab) => (
-                                <button
-                                    key={tab}
-                                    onClick={() => setActiveTab(tab)}
-                                    className={`rounded-lg px-4 py-2 text-sm font-medium capitalize ${activeTab === tab
-                                        ? "bg-blue-600 text-white"
-                                        : "border bg-white text-gray-600 hover:bg-gray-100"
-                                        }`}
-                                >
-                                    {tab}
-                                </button>
-                            )
-                        )}
+                        {[
+                            "overview",
+                            "products",
+                            "orders",
+                            "customers",
+                        ].map((tab) => (
+                            <button
+                                key={tab}
+                                onClick={() => setActiveTab(tab)}
+                                className={`rounded-lg px-4 py-2 text-sm font-medium capitalize ${activeTab === tab
+                                    ? "bg-blue-600 text-white"
+                                    : "border bg-white text-gray-600 hover:bg-gray-100"
+                                    }`}
+                            >
+                                {tab}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Main Content */}
                     <div className="rounded-xl border bg-white p-6 shadow-sm">
 
                         {/* Overview */}
-
-                        {/* Overview */}
                         {activeTab === "overview" && (
                             <div className="space-y-8">
 
-                                {/* Welcome */}
                                 <div>
                                     <h2 className="text-2xl font-bold text-gray-900">
                                         Welcome to ShopEase Admin
                                     </h2>
+
                                     <p className="mt-2 text-gray-500">
                                         Here's an overview of your store.
                                     </p>
@@ -468,7 +450,8 @@ export default function AdminPage() {
                                                             </td>
 
                                                             <td className="p-4 font-medium">
-                                                                Rs. {Number(
+                                                                Rs.{" "}
+                                                                {Number(
                                                                     order.totalAmount
                                                                 ).toLocaleString()}
                                                             </td>
@@ -503,6 +486,7 @@ export default function AdminPage() {
                                             <p className="text-sm text-gray-500">
                                                 Active Products
                                             </p>
+
                                             <p className="mt-2 text-2xl font-bold">
                                                 {products.filter(
                                                     (product) => product.isActive
@@ -514,6 +498,7 @@ export default function AdminPage() {
                                             <p className="text-sm text-gray-500">
                                                 Out of Stock Products
                                             </p>
+
                                             <p className="mt-2 text-2xl font-bold">
                                                 {products.filter(
                                                     (product) => product.stock <= 0
@@ -522,10 +507,8 @@ export default function AdminPage() {
                                         </div>
                                     </div>
                                 </section>
-
                             </div>
                         )}
-
 
                         {/* Products */}
                         {activeTab === "products" && (
@@ -535,6 +518,7 @@ export default function AdminPage() {
                                         <h2 className="text-xl font-semibold">
                                             Product Management
                                         </h2>
+
                                         <p className="mt-1 text-sm text-gray-500">
                                             Manage all products in your store.
                                         </p>
@@ -576,6 +560,7 @@ export default function AdminPage() {
                                             size={40}
                                             className="mx-auto text-gray-400"
                                         />
+
                                         <p className="mt-3 font-medium">
                                             No products found
                                         </p>
@@ -617,6 +602,7 @@ export default function AdminPage() {
                                                                     <p className="font-medium text-gray-900">
                                                                         {product.name}
                                                                     </p>
+
                                                                     <p className="text-xs text-gray-500">
                                                                         ID: {product.id}
                                                                     </p>
@@ -625,7 +611,10 @@ export default function AdminPage() {
                                                         </td>
 
                                                         <td className="p-4 font-medium">
-                                                            Rs. {Number(product.price).toLocaleString()}
+                                                            Rs.{" "}
+                                                            {Number(
+                                                                product.price
+                                                            ).toLocaleString()}
                                                         </td>
 
                                                         <td className="p-4">
@@ -639,7 +628,9 @@ export default function AdminPage() {
                                                                     : "bg-gray-100 text-gray-600"
                                                                     }`}
                                                             >
-                                                                {product.isActive ? "Active" : "Inactive"}
+                                                                {product.isActive
+                                                                    ? "Active"
+                                                                    : "Inactive"}
                                                             </span>
                                                         </td>
 
@@ -653,7 +644,9 @@ export default function AdminPage() {
                                                                 </Link>
 
                                                                 <button
-                                                                    onClick={() => handleDeleteProduct(product.id)}
+                                                                    onClick={() =>
+                                                                        handleDeleteProduct(product.id)
+                                                                    }
                                                                     className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
                                                                 >
                                                                     Delete
@@ -670,15 +663,16 @@ export default function AdminPage() {
                         )}
 
                         {/* Orders */}
-
                         {activeTab === "orders" && (
                             <div className="space-y-6">
-                                {/* Header */}
                                 <div className="flex items-center justify-between">
                                     <div>
-                                        <h2 className="text-2xl font-bold">Orders</h2>
+                                        <h2 className="text-2xl font-bold">
+                                            Orders
+                                        </h2>
+
                                         <p className="text-gray-500">
-                                            Manage customer orders and payments.
+                                            Manage customer orders, delivery assignments and payments.
                                         </p>
                                     </div>
 
@@ -687,11 +681,12 @@ export default function AdminPage() {
                                         disabled={loadingOrders}
                                         className="rounded-lg border px-4 py-2 hover:bg-gray-50 disabled:opacity-50"
                                     >
-                                        {loadingOrders ? "Refreshing..." : "Refresh Orders"}
+                                        {loadingOrders
+                                            ? "Refreshing..."
+                                            : "Refresh Orders"}
                                     </button>
                                 </div>
 
-                                {/* Orders Content */}
                                 {loadingOrders ? (
                                     <p className="py-10 text-center text-gray-500">
                                         Loading orders...
@@ -706,13 +701,14 @@ export default function AdminPage() {
                                     </div>
                                 ) : (
                                     <div className="overflow-x-auto rounded-xl border">
-                                        <table className="w-full text-left text-sm">
+                                        <table className="w-full min-w-[1100px] text-left text-sm">
                                             <thead className="bg-gray-50">
                                                 <tr>
                                                     <th className="p-4">Customer</th>
                                                     <th className="p-4">Products</th>
                                                     <th className="p-4">Total</th>
                                                     <th className="p-4">Payment</th>
+                                                    <th className="p-4">Delivery</th>
                                                     <th className="p-4">Status</th>
                                                     <th className="p-4">Date</th>
                                                     <th className="p-4">Actions</th>
@@ -721,15 +717,20 @@ export default function AdminPage() {
 
                                             <tbody>
                                                 {orders.map((order) => (
-                                                    <tr key={order.id} className="border-t">
+                                                    <tr
+                                                        key={order.id}
+                                                        className="border-t"
+                                                    >
                                                         {/* Customer */}
                                                         <td className="p-4">
                                                             <p className="font-medium">
                                                                 {order.fullName || order.user.name}
                                                             </p>
+
                                                             <p className="text-gray-500">
                                                                 {order.user.email}
                                                             </p>
+
                                                             <p className="text-gray-500">
                                                                 {order.phone || "No phone"}
                                                             </p>
@@ -747,54 +748,158 @@ export default function AdminPage() {
                                                         </td>
 
                                                         {/* Total */}
-                                                        <td className="p-4 font-medium">
+                                                        <td className="p-4 font-medium whitespace-nowrap">
                                                             Rs.{" "}
-                                                            {Number(order.totalAmount).toLocaleString()}
+                                                            {Number(
+                                                                order.totalAmount
+                                                            ).toLocaleString()}
                                                         </td>
 
                                                         {/* Payment */}
-
-                                                        {/* Payment */}
                                                         <td className="p-4">
-                                                            <p>
+                                                            <p className="font-medium">
                                                                 {order.payment?.method || "N/A"}
                                                             </p>
 
-                                                            <p className="text-gray-500">
+                                                            <span
+                                                                className={`mt-1 inline-block rounded-full px-2 py-1 text-xs font-medium ${order.payment?.status === "COMPLETE"
+                                                                    ? "bg-green-100 text-green-700"
+                                                                    : "bg-yellow-100 text-yellow-700"
+                                                                    }`}
+                                                            >
                                                                 {order.payment?.status || "N/A"}
-                                                            </p>
-
-                                                            {order.payment?.method === "CASH_ON_DELIVERY" &&
-                                                                order.payment.status === "PENDING" &&
-                                                                order.status === "DELIVERED" && (
-                                                                    <button
-                                                                        onClick={() => handleConfirmCodPayment(order.id)}
-                                                                        className="mt-2 rounded-lg bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700"
-                                                                    >
-                                                                        Mark Payment as Received
-                                                                    </button>
-                                                                )}
+                                                            </span>
                                                         </td>
 
-
-                                                        {/* Status */}
+                                                        {/* Delivery Assignment and COD Collection */}
                                                         <td className="p-4">
-                                                            <select
-                                                                value={order.status}
-                                                                onChange={(e) =>
-                                                                    handleUpdateOrderStatus(
-                                                                        order.id,
-                                                                        e.target.value
-                                                                    )
-                                                                }
-                                                                className="rounded-lg border px-3 py-2 text-sm"
+                                                            {order.deliveryJob ? (
+                                                                <div className="min-w-[190px] space-y-3">
+
+                                                                    {/* Delivery status */}
+                                                                    <div>
+                                                                        <span
+                                                                            className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${order.deliveryJob.status === "DELIVERED"
+                                                                                    ? "bg-green-100 text-green-700"
+                                                                                    : order.deliveryJob.status === "OUT_FOR_DELIVERY"
+                                                                                        ? "bg-purple-100 text-purple-700"
+                                                                                        : order.deliveryJob.status === "PICKED_UP"
+                                                                                            ? "bg-indigo-100 text-indigo-700"
+                                                                                            : order.deliveryJob.status === "ACCEPTED"
+                                                                                                ? "bg-blue-100 text-blue-700"
+                                                                                                : "bg-yellow-100 text-yellow-700"
+                                                                                }`}
+                                                                        >
+                                                                            {order.deliveryJob.status.replaceAll("_", " ")}
+                                                                        </span>
+                                                                    </div>
+
+                                                                    {/* Assigned rider */}
+                                                                    <div>
+                                                                        <p className="font-medium text-gray-900">
+                                                                            {order.deliveryJob.deliveryPerson?.name ||
+                                                                                "Waiting for rider"}
+                                                                        </p>
+
+                                                                        <p className="text-xs text-gray-500">
+                                                                            Assigned Rider
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <p className="text-xs text-gray-400">
+                                                                        Job #{order.deliveryJob.id.slice(-8)}
+                                                                    </p>
+
+                                                                    {/* COD collection */}
+                                                                    {order.payment?.method === "CASH_ON_DELIVERY" && (
+                                                                        <div className="space-y-2 border-t pt-3">
+                                                                            <p className="text-xs font-semibold text-gray-700">
+                                                                                COD Collection
+                                                                            </p>
+
+                                                                            {!order.deliveryJob.cashCollectedAt ? (
+                                                                                <span className="inline-block rounded-full bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-700">
+                                                                                    Waiting for Cash Collection
+                                                                                </span>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <div>
+                                                                                        <span className="inline-block rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
+                                                                                            Cash Collected
+                                                                                        </span>
+
+                                                                                        <p className="mt-1 text-xs text-gray-500">
+                                                                                            {new Date(
+                                                                                                order.deliveryJob.cashCollectedAt
+                                                                                            ).toLocaleString()}
+                                                                                        </p>
+                                                                                    </div>
+
+                                                                                    {order.deliveryJob.cashVerifiedAt ? (
+                                                                                        <div>
+                                                                                            <span className="inline-block rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
+                                                                                                Admin Verified
+                                                                                            </span>
+
+                                                                                            <p className="mt-1 text-xs text-gray-500">
+                                                                                                {new Date(
+                                                                                                    order.deliveryJob.cashVerifiedAt
+                                                                                                ).toLocaleString()}
+                                                                                            </p>
+                                                                                        </div>
+                                                                                    ) : (
+                                                                                        <div>
+                                                                                            <span className="inline-block rounded-full bg-orange-100 px-2 py-1 text-xs font-medium text-orange-700">
+                                                                                                Awaiting Verification
+                                                                                            </span>
+
+                                                                                            {order.payment.status === "PENDING" && (
+                                                                                                <button
+                                                                                                    onClick={() =>
+                                                                                                        handleVerifyCash(order.deliveryJob!.id)
+                                                                                                    }
+                                                                                                    disabled={verifyingJobId !== null}
+                                                                                                    className="mt-2 w-full rounded-lg bg-green-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                                                >
+                                                                                                    {verifyingJobId === order.deliveryJob.id
+                                                                                                        ? "Verifying..."
+                                                                                                        : "Verify Cash"}
+                                                                                                </button>
+                                                                                            )}
+                                                                                        </div>
+                                                                                    )}
+                                                                                </>
+                                                                            )}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-sm text-gray-400">
+                                                                    No delivery job
+                                                                </span>
+                                                            )}
+                                                        </td>
+
+                                                        {/* Order Status */}
+                                                        <td className="p-4">
+                                                            <span
+                                                                className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${order.status === "DELIVERED"
+                                                                    ? "bg-green-100 text-green-700"
+                                                                    : order.status === "CANCELLED"
+                                                                        ? "bg-red-100 text-red-700"
+                                                                        : order.status === "SHIPPED"
+                                                                            ? "bg-purple-100 text-purple-700"
+                                                                            : order.status === "PROCESSING"
+                                                                                ? "bg-blue-100 text-blue-700"
+                                                                                : "bg-yellow-100 text-yellow-700"
+                                                                    }`}
                                                             >
-                                                                <option value="PENDING">Pending</option>
-                                                                <option value="PROCESSING">Processing</option>
-                                                                <option value="SHIPPED">Shipped</option>
-                                                                <option value="DELIVERED">Delivered</option>
-                                                                <option value="CANCELLED">Cancelled</option>
-                                                            </select>
+                                                                {order.status.replaceAll("_", " ")}
+                                                            </span>
+
+                                                            <p className="mt-1 text-xs text-gray-400">
+                                                                Updated by delivery workflow
+                                                            </p>
                                                         </td>
 
                                                         {/* Date */}
@@ -807,7 +912,9 @@ export default function AdminPage() {
                                                         {/* Actions */}
                                                         <td className="p-4">
                                                             <button
-                                                                onClick={() => setSelectedOrder(order)}
+                                                                onClick={() =>
+                                                                    setSelectedOrder(order)
+                                                                }
                                                                 className="rounded-lg border px-3 py-2 text-blue-600 hover:bg-blue-50"
                                                             >
                                                                 View Details
@@ -825,7 +932,6 @@ export default function AdminPage() {
                                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                                         <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6">
 
-                                            {/* Modal Header */}
                                             <div className="mb-6 flex items-center justify-between">
                                                 <h2 className="text-xl font-bold">
                                                     Order Details
@@ -981,9 +1087,144 @@ export default function AdminPage() {
                                                         </p>
                                                     </div>
                                                 </section>
+
+                                                <hr />
+
+                                                {/* Delivery Information */}
+
+                                                <section className="space-y-4">
+                                                    <h3 className="font-semibold">
+                                                        Delivery Information
+                                                    </h3>
+
+                                                    {selectedOrder.deliveryJob ? (
+                                                        <>
+                                                            {/* Delivery Job Details */}
+                                                            <div className="space-y-2 text-sm">
+                                                                <p>
+                                                                    <strong>Delivery Job:</strong>{" "}
+                                                                    #{selectedOrder.deliveryJob.id.slice(-8)}
+                                                                </p>
+
+                                                                <p>
+                                                                    <strong>Delivery Status:</strong>{" "}
+                                                                    {selectedOrder.deliveryJob.status.replaceAll("_", " ")}
+                                                                </p>
+
+                                                                <p>
+                                                                    <strong>Assigned Rider:</strong>{" "}
+                                                                    {selectedOrder.deliveryJob.deliveryPerson?.name ||
+                                                                        "Not accepted yet"}
+                                                                </p>
+
+                                                                <p>
+                                                                    <strong>Rider ID:</strong>{" "}
+                                                                    {selectedOrder.deliveryJob.deliveryPerson?.id || "N/A"}
+                                                                </p>
+                                                            </div>
+
+                                                            <hr />
+
+                                                            <div>
+                                                                <h3 className="mb-3 font-semibold">
+                                                                    COD Cash Collection
+                                                                </h3>
+
+                                                                {selectedOrder.payment?.method !== "CASH_ON_DELIVERY" ? (
+                                                                    <p className="text-sm text-gray-500">
+                                                                        This order does not use Cash on Delivery.
+                                                                    </p>
+                                                                ) : (
+                                                                    <div className="space-y-3 rounded-lg bg-gray-50 p-4 text-sm">
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Collection Status
+                                                                            </span>
+
+                                                                            <span className="font-medium">
+                                                                                {selectedOrder.deliveryJob.cashCollectedAt
+                                                                                    ? "Cash Collected"
+                                                                                    : "Not Collected"}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Collected At
+                                                                            </span>
+
+                                                                            <span>
+                                                                                {selectedOrder.deliveryJob.cashCollectedAt
+                                                                                    ? new Date(
+                                                                                        selectedOrder.deliveryJob.cashCollectedAt
+                                                                                    ).toLocaleString()
+                                                                                    : "N/A"}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Verification
+                                                                            </span>
+
+                                                                            <span
+                                                                                className={
+                                                                                    selectedOrder.deliveryJob.cashVerifiedAt
+                                                                                        ? "font-medium text-green-700"
+                                                                                        : "font-medium text-orange-600"
+                                                                                }
+                                                                            >
+                                                                                {selectedOrder.deliveryJob.cashVerifiedAt
+                                                                                    ? "Verified"
+                                                                                    : "Awaiting Verification"}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Payment Status
+                                                                            </span>
+
+                                                                            <span className="font-medium">
+                                                                                {selectedOrder.payment.status}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Verified At
+                                                                            </span>
+
+                                                                            <span>
+                                                                                {selectedOrder.deliveryJob.cashVerifiedAt
+                                                                                    ? new Date(
+                                                                                        selectedOrder.deliveryJob.cashVerifiedAt
+                                                                                    ).toLocaleString()
+                                                                                    : "N/A"}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="flex justify-between gap-4">
+                                                                            <span className="text-gray-500">
+                                                                                Verified By
+                                                                            </span>
+
+                                                                            <span>
+                                                                                {selectedOrder.deliveryJob.cashVerifiedById || "N/A"}
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <p className="text-sm text-gray-500">
+                                                            No delivery job has been created for this order.
+                                                        </p>
+                                                    )}
+                                                </section>
                                             </div>
 
-                                            {/* Modal Footer */}
                                             <button
                                                 onClick={() => setSelectedOrder(null)}
                                                 className="mt-6 w-full rounded-lg bg-gray-900 py-3 text-white hover:bg-gray-700"
@@ -996,18 +1237,16 @@ export default function AdminPage() {
                             </div>
                         )}
 
-
                         {/* Customers */}
-
                         {activeTab === "customers" && (
                             <div className="space-y-6">
 
-                                {/* Header */}
                                 <div className="flex items-center justify-between">
                                     <div>
                                         <h2 className="text-2xl font-bold">
                                             Customers
                                         </h2>
+
                                         <p className="text-gray-500">
                                             Manage registered customers and view their purchase history.
                                         </p>
@@ -1018,17 +1257,19 @@ export default function AdminPage() {
                                         disabled={loadingCustomers}
                                         className="rounded-lg border px-4 py-2 hover:bg-gray-50 disabled:opacity-50"
                                     >
-                                        {loadingCustomers ? "Refreshing..." : "Refresh Customers"}
+                                        {loadingCustomers
+                                            ? "Refreshing..."
+                                            : "Refresh Customers"}
                                     </button>
                                 </div>
 
                                 {/* Customer Statistics */}
                                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-
                                     <div className="rounded-xl border bg-white p-5">
                                         <p className="text-sm text-gray-500">
                                             Total Customers
                                         </p>
+
                                         <h3 className="mt-2 text-3xl font-bold">
                                             {customers.length}
                                         </h3>
@@ -1038,6 +1279,7 @@ export default function AdminPage() {
                                         <p className="text-sm text-gray-500">
                                             Total Orders
                                         </p>
+
                                         <h3 className="mt-2 text-3xl font-bold">
                                             {customers.reduce(
                                                 (total, customer) =>
@@ -1051,6 +1293,7 @@ export default function AdminPage() {
                                         <p className="text-sm text-gray-500">
                                             Total Customer Spending
                                         </p>
+
                                         <h3 className="mt-2 text-3xl font-bold">
                                             Rs.{" "}
                                             {customers
@@ -1062,10 +1305,8 @@ export default function AdminPage() {
                                                 .toLocaleString()}
                                         </h3>
                                     </div>
-
                                 </div>
 
-                                {/* Loading / Error / Empty State */}
                                 {loadingCustomers ? (
                                     <p className="py-10 text-center text-gray-500">
                                         Loading customers...
@@ -1079,12 +1320,8 @@ export default function AdminPage() {
                                         No customers registered yet.
                                     </div>
                                 ) : (
-
-                                    /* Customers Table */
                                     <div className="overflow-x-auto rounded-xl border bg-white">
-
                                         <table className="w-full text-left text-sm">
-
                                             <thead className="bg-gray-50">
                                                 <tr>
                                                     <th className="p-4">Customer</th>
@@ -1102,11 +1339,8 @@ export default function AdminPage() {
                                                         key={customer.id}
                                                         className="border-t hover:bg-gray-50"
                                                     >
-
-                                                        {/* Customer Name */}
                                                         <td className="p-4">
                                                             <div className="flex items-center gap-3">
-
                                                                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-600">
                                                                     {customer.name
                                                                         .charAt(0)
@@ -1116,34 +1350,30 @@ export default function AdminPage() {
                                                                 <span className="font-medium">
                                                                     {customer.name}
                                                                 </span>
-
                                                             </div>
                                                         </td>
 
-                                                        {/* Email */}
                                                         <td className="p-4 text-gray-600">
                                                             {customer.email}
                                                         </td>
 
-                                                        {/* Orders */}
                                                         <td className="p-4">
                                                             {customer.totalOrders}
                                                         </td>
 
-                                                        {/* Spending */}
                                                         <td className="p-4 font-medium">
                                                             Rs.{" "}
-                                                            {Number(customer.totalSpent).toLocaleString()}
+                                                            {Number(
+                                                                customer.totalSpent
+                                                            ).toLocaleString()}
                                                         </td>
 
-                                                        {/* Registration Date */}
                                                         <td className="p-4 whitespace-nowrap">
                                                             {new Date(
                                                                 customer.createdAt
                                                             ).toLocaleDateString()}
                                                         </td>
 
-                                                        {/* Actions */}
                                                         <td className="p-4">
                                                             <button
                                                                 onClick={() =>
@@ -1154,25 +1384,19 @@ export default function AdminPage() {
                                                                 View Details
                                                             </button>
                                                         </td>
-
                                                     </tr>
                                                 ))}
                                             </tbody>
-
                                         </table>
-
                                     </div>
                                 )}
 
                                 {/* Customer Details Modal */}
                                 {selectedCustomer && (
                                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
                                         <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6">
 
-                                            {/* Modal Header */}
                                             <div className="mb-6 flex items-center justify-between">
-
                                                 <h2 className="text-xl font-bold">
                                                     Customer Details
                                                 </h2>
@@ -1183,19 +1407,15 @@ export default function AdminPage() {
                                                 >
                                                     &times;
                                                 </button>
-
                                             </div>
 
-                                            {/* Customer Information */}
                                             <div className="space-y-6">
-
                                                 <section>
                                                     <h3 className="mb-3 font-semibold">
                                                         Personal Information
                                                     </h3>
 
                                                     <div className="space-y-2 text-sm">
-
                                                         <p>
                                                             <strong>Name:</strong>{" "}
                                                             {selectedCustomer.name}
@@ -1217,20 +1437,17 @@ export default function AdminPage() {
                                                                 selectedCustomer.createdAt
                                                             ).toLocaleString()}
                                                         </p>
-
                                                     </div>
                                                 </section>
 
                                                 <hr />
 
-                                                {/* Customer Statistics */}
                                                 <section>
                                                     <h3 className="mb-3 font-semibold">
                                                         Purchase Summary
                                                     </h3>
 
                                                     <div className="grid grid-cols-2 gap-4">
-
                                                         <div className="rounded-lg bg-gray-50 p-4">
                                                             <p className="text-sm text-gray-500">
                                                                 Total Orders
@@ -1253,13 +1470,11 @@ export default function AdminPage() {
                                                                 ).toLocaleString()}
                                                             </p>
                                                         </div>
-
                                                     </div>
                                                 </section>
 
                                                 <hr />
 
-                                                {/* Order History */}
                                                 <section>
                                                     <h3 className="mb-3 font-semibold">
                                                         Order History
@@ -1270,15 +1485,12 @@ export default function AdminPage() {
                                                             This customer has not placed any orders.
                                                         </p>
                                                     ) : (
-
                                                         <div className="space-y-3">
-
                                                             {selectedCustomer.orders.map((order) => (
                                                                 <div
                                                                     key={order.id}
                                                                     className="flex items-center justify-between gap-4 rounded-lg border p-4"
                                                                 >
-
                                                                     <div>
                                                                         <p className="font-medium">
                                                                             Order #{order.id.slice(-8)}
@@ -1301,34 +1513,24 @@ export default function AdminPage() {
                                                                             order.totalAmount
                                                                         ).toLocaleString()}
                                                                     </p>
-
                                                                 </div>
                                                             ))}
-
                                                         </div>
-
                                                     )}
-
                                                 </section>
-
                                             </div>
 
-                                            {/* Modal Footer */}
                                             <button
                                                 onClick={() => setSelectedCustomer(null)}
                                                 className="mt-6 w-full rounded-lg bg-gray-900 py-3 text-white hover:bg-gray-700"
                                             >
                                                 Close
                                             </button>
-
                                         </div>
-
                                     </div>
                                 )}
-
                             </div>
                         )}
-
                     </div>
                 </div>
             </div>
@@ -1351,6 +1553,7 @@ function DashboardCard({
                 <p className="text-sm font-medium text-gray-500">
                     {title}
                 </p>
+
                 <div className="rounded-lg bg-blue-50 p-3 text-blue-600">
                     {icon}
                 </div>

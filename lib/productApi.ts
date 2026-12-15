@@ -1,4 +1,3 @@
-
 import { apiRequest } from "@/lib/api";
 
 export type Product = {
@@ -15,9 +14,12 @@ export type Product = {
   } | null;
 };
 
-export async function getProducts(): Promise<Product[]> {
-  const data = await apiRequest("/products");
+type ProductsResponse = {
+  products: Product[];
+};
 
-  // Supports either { products: [...] } or a direct array response.
-  return Array.isArray(data) ? data : data.products || [];
+export async function getProducts(): Promise<Product[]> {
+  const data = await apiRequest<ProductsResponse | Product[]>("/products");
+
+  return Array.isArray(data) ? data : data.products;
 }

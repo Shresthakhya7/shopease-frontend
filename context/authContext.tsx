@@ -16,7 +16,7 @@ export type User = {
   id: string;
   name: string;
   email: string;
-  role: "CUSTOMER" | "ADMIN";
+  role: "CUSTOMER" | "ADMIN" | "DELIVERY";
 };
 
 type AuthContextType = {
@@ -25,6 +25,11 @@ type AuthContextType = {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<void>;
+  registerDelivery: (
     name: string,
     email: string,
     password: string
@@ -45,61 +50,112 @@ export function AuthProvider({
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Check the current login session.
+  // Check whether a valid login session already exists.
   const refreshUser = useCallback(async () => {
     try {
-      const data = await apiRequest("/auth/me");
+      const data = await apiRequest<{ user: User }>("/auth/me");
 
-      const currentUser = data.user ?? data.data?.user ?? null;
-
-      setUser(currentUser);
+      setUser(data.user ?? null);
     } catch {
+      // No valid session: visitor remains logged out.
       setUser(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Check authentication when the application loads.
+  // Check session once when the application loads.
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);
 
   // Login
-  const login = async (email: string, password: string) => {
+  const login = async (
+    email: string,
+    password: string
+  ) => {
     setLoading(true);
 
     try {
-      const data = await apiRequest("/auth/login", {
+      const data = await apiRequest<{
+        message: string;
+        user: User;
+      }>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
 
-      const loggedInUser = data.user ?? data.data?.user;
-
-      if (loggedInUser) {
-        setUser(loggedInUser);
-      } else {
-        await refreshUser();
+      if (!data.user) {
+        throw new Error("Login response did not contain user information.");
       }
+
+      setUser(data.user);
+    } catch (error) {
+      setUser(null);
+      throw error;
     } finally {
       setLoading(false);
     }
   };
 
-  // Register
+  // Customer registration
   const register = async (
     name: string,
     email: string,
     password: string
   ) => {
-    await apiRequest("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ name, email, password }),
-    });
+    setLoading(true);
 
-    // Check if registration also creates a session.
-    await refreshUser();
+    try {
+      const data = await apiRequest<{
+        message: string;
+        user: User;
+      }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ name, email, password }),
+      });
+
+      if (!data.user) {
+        throw new Error("Registration response did not contain user information.");
+      }
+
+      setUser(data.user);
+    } catch (error) {
+      setUser(null);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Delivery partner registration
+  const registerDelivery = async (
+    name: string,
+    email: string,
+    password: string
+  ) => {
+    setLoading(true);
+
+    try {
+      const data = await apiRequest<{
+        message: string;
+        user: User;
+      }>("/auth/delivery/register", {
+        method: "POST",
+        body: JSON.stringify({ name, email, password }),
+      });
+
+      if (!data.user) {
+        throw new Error("Delivery registration response did not contain user information.");
+      }
+
+      setUser(data.user);
+    } catch (error) {
+      setUser(null);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Logout
@@ -110,9 +166,9 @@ export function AuthProvider({
       await apiRequest("/auth/logout", {
         method: "POST",
       });
-
-      setUser(null);
     } finally {
+      // Clear local authentication state even if the request fails.
+      setUser(null);
       setLoading(false);
     }
   };
@@ -125,6 +181,7 @@ export function AuthProvider({
         isAuthenticated: !!user,
         login,
         register,
+        registerDelivery,
         logout,
         refreshUser,
       }}
