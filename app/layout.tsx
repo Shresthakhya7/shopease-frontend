@@ -3,6 +3,7 @@ import "./globals.css";
 import { CartProvider } from "@/context/cartContext";
 import { AuthProvider } from "@/context/authContext";
 import Navbar from "@/components/navbar";
+import { Suspense } from "react";
 
 export const metadata = {
   title: "ShopEase - Online Shopping",
@@ -19,7 +20,9 @@ export default function RootLayout({
       <body>
         <AuthProvider>
           <CartProvider>
-            <Navbar />
+            <Suspense fallback={null}>
+              <Navbar />
+            </Suspense>
             {children}
           </CartProvider>
         </AuthProvider>
