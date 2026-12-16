@@ -17,11 +17,11 @@ const nextConfig: NextConfig = {
   },
 
   async rewrites() {
+    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
     return [
       {
         source: "/api/:path*",
-        destination:
-          "https://shopease-backend-ra6t.onrender.com/api/:path*",
+        destination: `${backendUrl}/api/:path*`,
       },
     ];
   },
