@@ -93,6 +93,43 @@ type AdminCustomer = {
     }[];
 };
 
+type DeliveryJob = {
+    id: string;
+    address: string;
+    city: string;
+    status: string;
+    createdAt: string;
+    acceptedAt: string | null;
+    pickedUpAt: string | null;
+    outForDeliveryAt: string | null;
+    deliveredAt: string | null;
+    cashCollectedAt: string | null;
+    cashVerifiedAt: string | null;
+    orders: {
+        id: string;
+        status: string;
+        totalAmount: string | number;
+    }[];
+};
+
+type DeliveryPartner = {
+    id: string;
+    name: string;
+    email: string;
+    createdAt: string;
+
+    stats: {
+        totalAccepted: number;
+        completed: number;
+        accepted: number;
+        pickedUp: number;
+        outForDelivery: number;
+        active: number;
+    };
+
+    jobs: DeliveryJob[];
+};
+
 export default function AdminPage() {
     const [activeTab, setActiveTab] = useState("overview");
 
@@ -114,14 +151,18 @@ export default function AdminPage() {
     const [selectedCustomer, setSelectedCustomer] =
         useState<AdminCustomer | null>(null);
     const [verifyingJobId, setVerifyingJobId] = useState<string | null>(null);
+    const [deliveryPartners, setDeliveryPartners] =
+        useState<DeliveryPartner[]>([]);
 
-    useEffect(() => {
-        if (activeTab === "overview") {
-            fetchProducts();
-            fetchOrders();
-            fetchCustomers();
-        }
-    }, [activeTab]);
+    const [loadingDeliveryPartners, setLoadingDeliveryPartners] =
+        useState(false);
+
+    const [deliveryPartnerError, setDeliveryPartnerError] =
+        useState("");
+
+    const [selectedDeliveryPartner, setSelectedDeliveryPartner] =
+        useState<DeliveryPartner | null>(null);
+
 
     const fetchProducts = async () => {
         try {
@@ -284,6 +325,38 @@ export default function AdminPage() {
             setVerifyingJobId(null);
         }
     };
+    const fetchDeliveryPartners = async () => {
+        try {
+            setLoadingDeliveryPartners(true);
+            setDeliveryPartnerError("");
+
+            const data = await apiRequest<{
+                partners: DeliveryPartner[];
+            }>("/delivery/admin/delivery-partners");
+
+            setDeliveryPartners(data.partners || []);
+        } catch (error) {
+            setDeliveryPartnerError(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to fetch delivery partners"
+            );
+        } finally {
+            setLoadingDeliveryPartners(false);
+        }
+    };
+
+    useEffect(() => {
+        if (activeTab === "overview") {
+            fetchProducts();
+            fetchOrders();
+            fetchCustomers();
+        }
+
+        if (activeTab === "delivery-partners") {
+            fetchDeliveryPartners();
+        }
+    }, [activeTab]);
 
     return (
         <ProtectedRoute requiredRole="ADMIN">
@@ -339,6 +412,7 @@ export default function AdminPage() {
                             "products",
                             "orders",
                             "customers",
+                            "delivery-partners",
                         ].map((tab) => (
                             <button
                                 key={tab}
@@ -348,7 +422,7 @@ export default function AdminPage() {
                                     : "border bg-white text-gray-600 hover:bg-gray-100"
                                     }`}
                             >
-                                {tab}
+                                {tab.replaceAll("-", " ")}
                             </button>
                         ))}
                     </div>
@@ -780,14 +854,14 @@ export default function AdminPage() {
                                                                     <div>
                                                                         <span
                                                                             className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${order.deliveryJob.status === "DELIVERED"
-                                                                                    ? "bg-green-100 text-green-700"
-                                                                                    : order.deliveryJob.status === "OUT_FOR_DELIVERY"
-                                                                                        ? "bg-purple-100 text-purple-700"
-                                                                                        : order.deliveryJob.status === "PICKED_UP"
-                                                                                            ? "bg-indigo-100 text-indigo-700"
-                                                                                            : order.deliveryJob.status === "ACCEPTED"
-                                                                                                ? "bg-blue-100 text-blue-700"
-                                                                                                : "bg-yellow-100 text-yellow-700"
+                                                                                ? "bg-green-100 text-green-700"
+                                                                                : order.deliveryJob.status === "OUT_FOR_DELIVERY"
+                                                                                    ? "bg-purple-100 text-purple-700"
+                                                                                    : order.deliveryJob.status === "PICKED_UP"
+                                                                                        ? "bg-indigo-100 text-indigo-700"
+                                                                                        : order.deliveryJob.status === "ACCEPTED"
+                                                                                            ? "bg-blue-100 text-blue-700"
+                                                                                            : "bg-yellow-100 text-yellow-700"
                                                                                 }`}
                                                                         >
                                                                             {order.deliveryJob.status.replaceAll("_", " ")}
@@ -1531,6 +1605,431 @@ export default function AdminPage() {
                                 )}
                             </div>
                         )}
+
+
+                        {/* Delivery Partners */}
+                        {activeTab === "delivery-partners" && (
+                            <div className="space-y-6">
+
+                                {/* Header */}
+                                <div className="flex flex-wrap items-center justify-between gap-4">
+                                    <div>
+                                        <h2 className="text-2xl font-bold">
+                                            Delivery Partners
+                                        </h2>
+
+                                        <p className="text-gray-500">
+                                            Monitor delivery partners and their delivery performance.
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        onClick={fetchDeliveryPartners}
+                                        disabled={loadingDeliveryPartners}
+                                        className="rounded-lg border px-4 py-2 hover:bg-gray-50 disabled:opacity-50"
+                                    >
+                                        {loadingDeliveryPartners
+                                            ? "Refreshing..."
+                                            : "Refresh Partners"}
+                                    </button>
+                                </div>
+
+                                {/* Statistics */}
+                                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
+                                    <DashboardCard
+                                        title="Total Partners"
+                                        value={String(deliveryPartners.length)}
+                                        icon={<Users size={24} />}
+                                    />
+
+                                    <DashboardCard
+                                        title="Currently Working"
+                                        value={String(
+                                            deliveryPartners.filter(
+                                                (partner) => partner.stats.active > 0
+                                            ).length
+                                        )}
+                                        icon={<LayoutDashboard size={24} />}
+                                    />
+
+                                    <DashboardCard
+                                        title="Completed Deliveries"
+                                        value={String(
+                                            deliveryPartners.reduce(
+                                                (total, partner) =>
+                                                    total + partner.stats.completed,
+                                                0
+                                            )
+                                        )}
+                                        icon={<ShoppingBag size={24} />}
+                                    />
+
+                                    <DashboardCard
+                                        title="Active Jobs"
+                                        value={String(
+                                            deliveryPartners.reduce(
+                                                (total, partner) =>
+                                                    total + partner.stats.active,
+                                                0
+                                            )
+                                        )}
+                                        icon={<Package size={24} />}
+                                    />
+
+                                </div>
+
+                                {/* Loading */}
+                                {loadingDeliveryPartners ? (
+                                    <p className="py-10 text-center text-gray-500">
+                                        Loading delivery partners...
+                                    </p>
+                                ) : deliveryPartnerError ? (
+                                    <div className="rounded-lg bg-red-50 p-4 text-red-600">
+                                        {deliveryPartnerError}
+                                    </div>
+                                ) : deliveryPartners.length === 0 ? (
+                                    <div className="rounded-xl border p-10 text-center text-gray-500">
+                                        No delivery partners registered yet.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto rounded-xl border">
+                                        <table className="w-full min-w-[850px] text-left text-sm">
+
+                                            <thead className="bg-gray-50">
+                                                <tr>
+                                                    <th className="p-4">Delivery Partner</th>
+                                                    <th className="p-4">Total Accepted</th>
+                                                    <th className="p-4">Completed</th>
+                                                    <th className="p-4">Active Jobs</th>
+                                                    <th className="p-4">Current Status</th>
+                                                    <th className="p-4">Actions</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                {deliveryPartners.map((partner) => (
+                                                    <tr
+                                                        key={partner.id}
+                                                        className="border-t hover:bg-gray-50"
+                                                    >
+                                                        <td className="p-4">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-600">
+                                                                    {partner.name
+                                                                        .charAt(0)
+                                                                        .toUpperCase()}
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="font-medium">
+                                                                        {partner.name}
+                                                                    </p>
+
+                                                                    <p className="text-xs text-gray-500">
+                                                                        {partner.email}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+
+                                                        <td className="p-4">
+                                                            {partner.stats.totalAccepted}
+                                                        </td>
+
+                                                        <td className="p-4 font-medium text-green-600">
+                                                            {partner.stats.completed}
+                                                        </td>
+
+                                                        <td className="p-4">
+                                                            {partner.stats.active}
+                                                        </td>
+
+                                                        <td className="p-4">
+                                                            {partner.stats.active > 0 ? (
+                                                                <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">
+                                                                    Working
+                                                                </span>
+                                                            ) : (
+                                                                <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                                                                    Available
+                                                                </span>
+                                                            )}
+                                                        </td>
+
+                                                        <td className="p-4">
+                                                            <button
+                                                                onClick={() =>
+                                                                    setSelectedDeliveryPartner(partner)
+                                                                }
+                                                                className="rounded-lg border px-3 py-2 text-blue-600 hover:bg-blue-50"
+                                                            >
+                                                                View Details
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+
+                                        </table>
+                                    </div>
+                                )}
+
+                                {/* Partner Details Modal */}
+                                {selectedDeliveryPartner && (
+                                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+
+                                        <div className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-6">
+
+                                            {/* Modal Header */}
+                                            <div className="mb-6 flex items-center justify-between">
+                                                <div>
+                                                    <h2 className="text-xl font-bold">
+                                                        {selectedDeliveryPartner.name}
+                                                    </h2>
+
+                                                    <p className="text-sm text-gray-500">
+                                                        {selectedDeliveryPartner.email}
+                                                    </p>
+                                                </div>
+
+                                                <button
+                                                    onClick={() =>
+                                                        setSelectedDeliveryPartner(null)
+                                                    }
+                                                    className="text-2xl text-gray-500 hover:text-black"
+                                                >
+                                                    &times;
+                                                </button>
+                                            </div>
+
+                                            {/* Partner Statistics */}
+                                            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+
+                                                {[
+                                                    {
+                                                        label: "Total Accepted",
+                                                        value: selectedDeliveryPartner.stats.totalAccepted,
+                                                    },
+                                                    {
+                                                        label: "Completed",
+                                                        value: selectedDeliveryPartner.stats.completed,
+                                                    },
+                                                    {
+                                                        label: "Accepted",
+                                                        value: selectedDeliveryPartner.stats.accepted,
+                                                    },
+                                                    {
+                                                        label: "Picked Up",
+                                                        value: selectedDeliveryPartner.stats.pickedUp,
+                                                    },
+                                                    {
+                                                        label: "Out for Delivery",
+                                                        value: selectedDeliveryPartner.stats.outForDelivery,
+                                                    },
+                                                    {
+                                                        label: "Active",
+                                                        value: selectedDeliveryPartner.stats.active,
+                                                    },
+                                                ].map((stat) => (
+                                                    <div
+                                                        key={stat.label}
+                                                        className="rounded-lg border bg-gray-50 p-3"
+                                                    >
+                                                        <p className="text-xs text-gray-500">
+                                                            {stat.label}
+                                                        </p>
+
+                                                        <p className="mt-2 text-2xl font-bold">
+                                                            {stat.value}
+                                                        </p>
+                                                    </div>
+                                                ))}
+
+                                            </div>
+
+                                            {/* Job History */}
+                                            <h3 className="mb-4 text-lg font-semibold">
+                                                Delivery Job History
+                                            </h3>
+
+                                            {selectedDeliveryPartner.jobs.length === 0 ? (
+                                                <p className="rounded-lg border p-6 text-center text-gray-500">
+                                                    This delivery partner has not accepted any jobs yet.
+                                                </p>
+                                            ) : (
+                                                <div className="space-y-4">
+
+                                                    {selectedDeliveryPartner.jobs.map((job) => (
+                                                        <div
+                                                            key={job.id}
+                                                            className="rounded-xl border p-4"
+                                                        >
+
+                                                            <div className="flex flex-wrap items-start justify-between gap-3">
+
+                                                                <div>
+                                                                    <p className="font-semibold">
+                                                                        Job #{job.id.slice(-8)}
+                                                                    </p>
+
+                                                                    <p className="mt-1 text-sm text-gray-500">
+                                                                        {job.address}, {job.city}
+                                                                    </p>
+
+                                                                    <p className="mt-1 text-xs text-gray-400">
+                                                                        Created:{" "}
+                                                                        {new Date(
+                                                                            job.createdAt
+                                                                        ).toLocaleString()}
+                                                                    </p>
+                                                                </div>
+
+                                                                <span
+                                                                    className={`rounded-full px-3 py-1 text-xs font-medium ${job.status === "DELIVERED"
+                                                                        ? "bg-green-100 text-green-700"
+                                                                        : job.status === "OUT_FOR_DELIVERY"
+                                                                            ? "bg-purple-100 text-purple-700"
+                                                                            : job.status === "PICKED_UP"
+                                                                                ? "bg-indigo-100 text-indigo-700"
+                                                                                : job.status === "ACCEPTED"
+                                                                                    ? "bg-blue-100 text-blue-700"
+                                                                                    : "bg-gray-100 text-gray-600"
+                                                                        }`}
+                                                                >
+                                                                    {job.status.replaceAll("_", " ")}
+                                                                </span>
+
+                                                            </div>
+
+                                                            {/* Timeline */}
+                                                            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+
+                                                                {[
+                                                                    {
+                                                                        label: "Accepted",
+                                                                        date: job.acceptedAt,
+                                                                    },
+                                                                    {
+                                                                        label: "Picked Up",
+                                                                        date: job.pickedUpAt,
+                                                                    },
+                                                                    {
+                                                                        label: "Out for Delivery",
+                                                                        date: job.outForDeliveryAt,
+                                                                    },
+                                                                    {
+                                                                        label: "Delivered",
+                                                                        date: job.deliveredAt,
+                                                                    },
+                                                                ].map((step) => (
+                                                                    <div
+                                                                        key={step.label}
+                                                                        className="rounded-lg bg-gray-50 p-3"
+                                                                    >
+                                                                        <p className="text-xs text-gray-500">
+                                                                            {step.label}
+                                                                        </p>
+
+                                                                        <p className="mt-1 text-sm font-medium">
+                                                                            {step.date
+                                                                                ? new Date(
+                                                                                    step.date
+                                                                                ).toLocaleString()
+                                                                                : "Not yet"}
+                                                                        </p>
+                                                                    </div>
+                                                                ))}
+
+                                                            </div>
+
+                                                            {/* Related Orders */}
+                                                            <div className="mt-4 border-t pt-3">
+
+                                                                <p className="mb-2 text-sm font-semibold">
+                                                                    Related Orders ({job.orders.length})
+                                                                </p>
+
+                                                                {job.orders.length === 0 ? (
+                                                                    <p className="text-sm text-gray-500">
+                                                                        No related orders.
+                                                                    </p>
+                                                                ) : (
+                                                                    <div className="space-y-2">
+                                                                        {job.orders.map((order) => (
+                                                                            <div
+                                                                                key={order.id}
+                                                                                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                                                                            >
+                                                                                <span>
+                                                                                    Order #{order.id.slice(-8)}
+                                                                                </span>
+
+                                                                                <span className="text-gray-500">
+                                                                                    {order.status}
+                                                                                </span>
+
+                                                                                <span className="font-medium">
+                                                                                    Rs.{" "}
+                                                                                    {Number(
+                                                                                        order.totalAmount
+                                                                                    ).toLocaleString()}
+                                                                                </span>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+
+                                                            </div>
+
+                                                            {/* COD Collection */}
+                                                            {job.cashCollectedAt && (
+                                                                <div className="mt-4 rounded-lg bg-gray-50 p-3 text-sm">
+
+                                                                    <p>
+                                                                        <strong>COD Cash:</strong>{" "}
+                                                                        Collected
+                                                                    </p>
+
+                                                                    <p className="mt-1 text-gray-500">
+                                                                        Collected at:{" "}
+                                                                        {new Date(
+                                                                            job.cashCollectedAt
+                                                                        ).toLocaleString()}
+                                                                    </p>
+
+                                                                    <p className="mt-1">
+                                                                        <strong>Verification:</strong>{" "}
+                                                                        {job.cashVerifiedAt
+                                                                            ? "Verified"
+                                                                            : "Awaiting admin verification"}
+                                                                    </p>
+
+                                                                </div>
+                                                            )}
+
+                                                        </div>
+                                                    ))}
+
+                                                </div>
+                                            )}
+
+                                            <button
+                                                onClick={() =>
+                                                    setSelectedDeliveryPartner(null)
+                                                }
+                                                className="mt-6 w-full rounded-lg bg-gray-900 py-3 text-white hover:bg-gray-700"
+                                            >
+                                                Close
+                                            </button>
+
+                                        </div>
+                                    </div>
+                                )}
+
+                            </div>
+                        )}
+
                     </div>
                 </div>
             </div>

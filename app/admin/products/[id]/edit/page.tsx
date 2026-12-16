@@ -44,7 +44,7 @@ function EditProductForm() {
                 setLoading(true);
 
                 const data = await apiRequest<{ product: Product }>(
-                    `/products/${params.id}`
+                    `/products/admin/${params.id}`
                 );
 
                 const product = data.product;
