@@ -15,6 +15,16 @@ const nextConfig: NextConfig = {
       },
     },
   },
+
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination:
+          "https://shopease-backend-ra6t.onrender.com/api/:path*",
+      },
+    ];
+  },
 };
 
 export default nextConfig;
