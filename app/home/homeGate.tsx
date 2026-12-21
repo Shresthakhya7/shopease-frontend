@@ -1,21 +1,26 @@
 "use client";
 
 import { useEffect } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/authContext";
 import { HomeSkeleton } from "@/components/skeletons";
+import CustomerHome from "./customerHome";
+import type { Product } from "@/lib/productApi";
 
-const CustomerHome = dynamic(() => import("./customerHome"), {
-  loading: () => <HomeSkeleton />,
-});
+type Props = {
+  initialProducts: Product[];
+  initialError?: string;
+};
 
 const ROLE_HOME: Record<string, string> = {
   ADMIN: "/admin",
   DELIVERY: "/delivery",
 };
 
-export default function HomeGate() {
+export default function HomeGate({
+  initialProducts,
+  initialError,
+}: Props) {
   const { user, loading } = useAuth();
   const router = useRouter();
 
@@ -25,8 +30,12 @@ export default function HomeGate() {
     if (redirectTo) router.replace(redirectTo);
   }, [redirectTo, router]);
 
-  // Staff see a skeleton while redirecting instead of a blank flash
   if (loading || redirectTo) return <HomeSkeleton />;
 
-  return <CustomerHome />;
+  return (
+    <CustomerHome
+      initialProducts={initialProducts}
+      initialError={initialError}
+    />
+  );
 }

@@ -1,38 +1,36 @@
-"use client";
-
-import { useEffect } from "react";
-import { AlertCircle, CheckCircle, X } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 type Props = {
-  type: "success" | "error";
   message: string;
-  onClose: () => void;
-  autoHideMs?: number;
+  /** true when older data is still on screen */
+  hasData?: boolean;
+  onRetry?: () => void;
 };
 
-export default function Alert({ type, message, onClose, autoHideMs = 5000 }: Props) {
-  useEffect(() => {
-    if (type !== "success") return;
-    const t = setTimeout(onClose, autoHideMs);
-    return () => clearTimeout(t);
-  }, [type, message, onClose, autoHideMs]);
-
-  const isSuccess = type === "success";
-
+/** Connection / loading problem banner. Success and action feedback use toasts. */
+export default function Alert({ message, hasData = false, onRetry }: Props) {
   return (
     <div
-      role={isSuccess ? "status" : "alert"}
-      className={`mb-5 flex items-start gap-3 rounded-xl border p-4 text-sm ${
-        isSuccess
-          ? "border-green-200 bg-green-50 text-green-800"
-          : "border-red-200 bg-red-50 text-red-700"
-      }`}
+      role="alert"
+      className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
     >
-      {isSuccess ? <CheckCircle size={18} className="mt-0.5 shrink-0" /> : <AlertCircle size={18} className="mt-0.5 shrink-0" />}
-      <p className="flex-1">{message}</p>
-      <button onClick={onClose} aria-label="Dismiss" className="shrink-0 opacity-60 hover:opacity-100">
-        <X size={16} />
-      </button>
+      <AlertCircle size={18} className="shrink-0" />
+
+      <p className="min-w-0 flex-1">
+        {hasData
+          ? `Live updates are paused (${message}). Showing the last data we received - retrying automatically.`
+          : message}
+      </p>
+
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-lg border border-red-200 bg-white px-3 py-1.5 font-medium hover:bg-red-100"
+        >
+          Retry
+        </button>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   ReactNode,
 } from "react";
 
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 
 export type User = {
   id: string;
@@ -19,71 +19,79 @@ export type User = {
   role: "CUSTOMER" | "ADMIN" | "DELIVERY";
 };
 
+type Register = (
+  name: string,
+  email: string,
+  password: string
+) => Promise<void>;
+
 type AuthContextType = {
   user: User | null;
   loading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    name: string,
-    email: string,
-    password: string
-  ) => Promise<void>;
-  registerDelivery: (
-    name: string,
-    email: string,
-    password: string
-  ) => Promise<void>;
+  register: Register;
+  registerDelivery: Register;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
 
-const AuthContext = createContext<AuthContextType | undefined>(
-  undefined
-);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+const createAccount = async (
+  path: string,
+  name: string,
+  email: string,
+  password: string
+) => {
+  await apiRequest(path, {
+    method: "POST",
+    body: JSON.stringify({ name, email, password }),
+  });
+};
+
+const register: Register = (name, email, password) =>
+  createAccount("/auth/register", name, email, password);
+
+const registerDelivery: Register = (name, email, password) =>
+  createAccount("/auth/delivery/register", name, email, password);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Check whether a valid login session already exists.
   const refreshUser = useCallback(async () => {
     try {
       const data = await apiRequest<{ user: User }>("/auth/me");
-
       setUser(data.user ?? null);
-    } catch {
-      // No valid session: visitor remains logged out.
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setUser(null);
+        return;
+      }
+
+      console.error("Failed to refresh authentication:", error);
       setUser(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Check session once when the application loads.
   useEffect(() => {
-    refreshUser();
+    void refreshUser();
   }, [refreshUser]);
 
-  // Login
-  const login = async (
-    email: string,
-    password: string
-  ) => {
+  const login = async (email: string, password: string) => {
     setLoading(true);
 
     try {
-      const data = await apiRequest<{
-        message: string;
-        user: User;
-      }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
+      const data = await apiRequest<{ message: string; user: User }>(
+        "/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        }
+      );
 
       if (!data.user) {
         throw new Error("Login response did not contain user information.");
@@ -98,76 +106,12 @@ export function AuthProvider({
     }
   };
 
-  // Customer registration
-  const register = async (
-    name: string,
-    email: string,
-    password: string
-  ) => {
-    setLoading(true);
-
-    try {
-      const data = await apiRequest<{
-        message: string;
-        user: User;
-      }>("/auth/register", {
-        method: "POST",
-        body: JSON.stringify({ name, email, password }),
-      });
-
-      if (!data.user) {
-        throw new Error("Registration response did not contain user information.");
-      }
-
-      setUser(data.user);
-    } catch (error) {
-      setUser(null);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Delivery partner registration
-  const registerDelivery = async (
-    name: string,
-    email: string,
-    password: string
-  ) => {
-    setLoading(true);
-
-    try {
-      const data = await apiRequest<{
-        message: string;
-        user: User;
-      }>("/auth/delivery/register", {
-        method: "POST",
-        body: JSON.stringify({ name, email, password }),
-      });
-
-      if (!data.user) {
-        throw new Error("Delivery registration response did not contain user information.");
-      }
-
-      setUser(data.user);
-    } catch (error) {
-      setUser(null);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Logout
   const logout = async () => {
     setLoading(true);
 
     try {
-      await apiRequest("/auth/logout", {
-        method: "POST",
-      });
+      await apiRequest("/auth/logout", { method: "POST" });
     } finally {
-      // Clear local authentication state even if the request fails.
       setUser(null);
       setLoading(false);
     }

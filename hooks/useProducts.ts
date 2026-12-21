@@ -1,35 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { getProducts, type Product } from "@/lib/productApi";
 
-export function useProducts() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+export function useProducts(
+  initialProducts: Product[] = [],
+  initialError = ""
+) {
+  const [products, setProducts] = useState<Product[]>(
+    Array.isArray(initialProducts) ? initialProducts : []
+  );
 
-  useEffect(() => {
-    let cancelled = false;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
 
+  const retry = useCallback(async () => {
     setLoading(true);
     setError("");
 
-    getProducts()
-      .then((data) => !cancelled && setProducts(data))
-      .catch(
-        (err) =>
-          !cancelled &&
-          setError(err instanceof Error ? err.message : "Failed to load products")
-      )
-      .finally(() => !cancelled && setLoading(false));
-
-    return () => {
-      cancelled = true; // ignore results after unmount / retry
-    };
-  }, [attempt]);
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+    try {
+      const data = await getProducts();
+      setProducts(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load products"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   return { products, loading, error, retry };
 }

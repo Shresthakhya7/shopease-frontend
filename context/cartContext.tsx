@@ -10,7 +10,8 @@ import {
   useState,
   ReactNode,
 } from "react";
-import { apiRequest } from "@/lib/api";
+
+import { apiRequest, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/authContext";
 
 export type Product = {
@@ -93,7 +94,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const refreshCart = useCallback(async () => {
     const requestId = ++requestIdRef.current;
 
-    // Do not request the protected cart endpoint for guests.
+    // Wait for authentication before requesting the cart.
+    if (authLoading) {
+      setIsReady(false);
+      return;
+    }
+
+    // Guests must never request the protected cart endpoint.
     if (!user) {
       setCart([]);
       setTotal(0);
@@ -107,7 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
       const data = await apiRequest<CartResponse>("/cart");
 
-      // Ignore a response belonging to an outdated request.
+      // Ignore outdated responses.
       if (requestId !== requestIdRef.current) return;
 
       const formattedItems: CartItem[] = data.cart.items.map((item) => ({
@@ -126,8 +133,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
 
-      setCart([]);
-      setTotal(0);
+      if (err instanceof ApiError && err.status === 401) {
+        setCart([]);
+        setTotal(0);
+        setError(null);
+        return;
+      }
+
       setError(
         err instanceof Error ? err.message : "Unable to load cart"
       );
@@ -136,9 +148,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setIsReady(true);
       }
     }
-  }, [user?.id]);
+  }, [user?.id, authLoading]);
 
-  // Load the cart after authentication finishes.
+  // Load cart only after authentication finishes.
   useEffect(() => {
     if (authLoading) {
       setIsReady(false);
@@ -148,7 +160,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void refreshCart();
 
     return () => {
-      // Invalidate any request still running when the user changes.
+      // Invalidate requests when authentication changes.
       requestIdRef.current += 1;
     };
   }, [authLoading, user?.id, refreshCart]);

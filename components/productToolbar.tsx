@@ -3,6 +3,9 @@ import { Search, X } from "lucide-react";
 export type SortKey = "featured" | "price-asc" | "price-desc" | "name";
 
 type Props = {
+  categories: string[];
+  category: string;
+  onCategoryChange: (value: string) => void;
   query: string;
   onQueryChange: (value: string) => void;
   sort: SortKey;
@@ -12,6 +15,9 @@ type Props = {
 };
 
 export default function ProductToolbar({
+  categories,
+  category,
+  onCategoryChange,
   query,
   onQueryChange,
   sort,
@@ -20,7 +26,8 @@ export default function ProductToolbar({
   onInStockChange,
 }: Props) {
   return (
-    <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div className="mb-8 space-y-4">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="relative flex-1">
         <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
@@ -64,6 +71,25 @@ export default function ProductToolbar({
         <option value="price-desc">Price: high to low</option>
         <option value="name">Name: A to Z</option>
       </select>
+    </div>
+
+      {categories.length > 0 && (
+        <div role="group" aria-label="Filter by category" className="flex gap-2 overflow-x-auto p-1 sm:flex-wrap">
+          {["", ...categories].map((name) => (
+            <button
+              key={name || "all"}
+              type="button"
+              aria-pressed={category === name}
+              onClick={() => onCategoryChange(name)}
+              className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                category === name ? "border-blue-600 bg-blue-600 text-white" : "bg-white text-gray-700 hover:border-blue-300"
+              }`}
+            >
+              {name || "All"}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

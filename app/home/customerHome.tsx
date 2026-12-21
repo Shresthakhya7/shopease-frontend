@@ -1,11 +1,25 @@
-import Hero from "@/components/hero";
-import ProductCatalog from "@/components/productCatalog";
+"use client";
 
-export default function CustomerHome() {
+import Hero from "@/components/hero";
+import LowStockProducts from "@/components/lowStockProducts";
+import type { Product } from "@/lib/productApi";
+
+type Props = {
+  initialProducts: Product[];
+  initialError?: string;
+};
+
+export default function CustomerHome({
+  initialProducts,
+  initialError,
+}: Props) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
       <Hero />
-      <ProductCatalog className="pt-12" />
+      <LowStockProducts
+        initialProducts={initialProducts}
+        initialError={initialError}
+      />
     </main>
   );
 }

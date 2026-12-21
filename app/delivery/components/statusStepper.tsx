@@ -1,7 +1,6 @@
-import { DeliveryStatus } from "@/lib/types";
-import { STATUS_STEPS } from "@/lib/utils";
 import { Check } from "lucide-react";
-
+import { DeliveryStatus } from "../types";
+import { STATUS_STEPS } from "../utils";
 
 export default function StatusStepper({ status }: { status: DeliveryStatus }) {
   const current = STATUS_STEPS.findIndex((s) => s.key === status);
@@ -15,9 +14,10 @@ export default function StatusStepper({ status }: { status: DeliveryStatus }) {
 
         return (
           <li key={step.key} className="flex flex-1 items-start last:flex-none">
-            <div className="flex w-14 flex-col items-center gap-1">
+            <div className="flex w-16 flex-col items-center gap-1">
               <span
-                className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ${
+                aria-current={active ? "step" : undefined}
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
                   done
                     ? "bg-blue-600 text-white"
                     : active
@@ -25,10 +25,10 @@ export default function StatusStepper({ status }: { status: DeliveryStatus }) {
                     : "bg-gray-200 text-gray-500"
                 }`}
               >
-                {done ? <Check size={13} /> : i + 1}
+                {done ? <Check size={14} /> : i + 1}
               </span>
               <span
-                className={`text-center text-[10px] leading-tight ${
+                className={`text-center text-[11px] leading-tight ${
                   done || active ? "font-medium text-gray-800" : "text-gray-400"
                 }`}
               >
@@ -38,7 +38,9 @@ export default function StatusStepper({ status }: { status: DeliveryStatus }) {
 
             {i < STATUS_STEPS.length - 1 && (
               <span
-                className={`mt-3 h-0.5 flex-1 ${i < current || allDone ? "bg-blue-600" : "bg-gray-200"}`}
+                className={`mt-3.5 h-0.5 flex-1 transition-colors ${
+                  i < current || allDone ? "bg-blue-600" : "bg-gray-200"
+                }`}
               />
             )}
           </li>

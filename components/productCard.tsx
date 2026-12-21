@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Loader2, ShoppingCart } from "lucide-react";
 import type { Product } from "@/lib/productApi";
 
-const LOW_STOCK = 5;
+import { LOW_STOCK, formatPrice, getCategory } from "./productUtils";
 
 type Props = {
   product: Product;
@@ -21,9 +21,11 @@ function ProductCard({ product, priority, canAddToCart, inCart, adding, added, o
   const maxInCart = !outOfStock && inCart >= product.stock; // this customer holds them all
   const lowStock = !outOfStock && product.stock <= LOW_STOCK; // true availability, same for all users
 
+  const category = getCategory(product);
+
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border bg-white transition hover:-translate-y-0.5 hover:shadow-xl">
-      <div className="relative h-56 bg-gray-100">
+      <div className="relative h-40 sm:h-56 bg-gray-100">
         {product.image ? (
           <Image
             src={product.image}
@@ -31,7 +33,7 @@ function ProductCard({ product, priority, canAddToCart, inCart, adding, added, o
             fill
             unoptimized
             priority={priority}
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+            sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
             className={`object-cover transition duration-300 group-hover:scale-105 ${
               outOfStock ? "grayscale" : ""
             }`}
@@ -54,15 +56,16 @@ function ProductCard({ product, priority, canAddToCart, inCart, adding, added, o
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="line-clamp-1 text-lg font-bold text-gray-900">{product.name}</h3>
+      <div className="flex flex-1 flex-col p-3 sm:p-5">
+        {category && <p className="truncate text-xs text-gray-500">{category}</p>}
+        <h3 className="line-clamp-1 text-base sm:text-lg font-bold text-gray-900">{product.name}</h3>
 
         <p className="mt-2 min-h-10 line-clamp-2 text-sm text-gray-500">
           {product.description || "No description available"}
         </p>
 
-        <p className="mt-4 text-xl font-bold text-gray-900">
-          Rs. {Number(product.price).toLocaleString()}
+        <p className="mt-auto pt-3 text-lg font-bold text-gray-900 sm:text-xl">
+          {formatPrice(product.price)}
         </p>
 
         {inCart > 0 && (

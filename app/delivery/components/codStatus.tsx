@@ -1,9 +1,8 @@
-import { MyDeliveryJob } from "@/lib/types";
-import { formatDateTime } from "@/lib/utils";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, Clock } from "lucide-react";
+import { MyDeliveryJob } from "../types";
+import { formatDateTime } from "../utils";
 
-
-export default function CodStatus({ job }: { job: MyDeliveryJob}) {
+export default function CodStatus({ job }: { job: MyDeliveryJob }) {
   if (!job.cashCollectedAt) {
     return (
       <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -13,24 +12,29 @@ export default function CodStatus({ job }: { job: MyDeliveryJob}) {
     );
   }
 
+  const verified = !!job.cashVerifiedAt;
+
   return (
-    <div className="mt-4 rounded-xl border bg-gray-50 p-4 text-sm">
-      <h4 className="font-semibold text-gray-900">COD Cash Collection</h4>
+    <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm">
+      <h4 className="font-semibold text-gray-900">COD cash collection</h4>
 
-      <p className="mt-2 flex items-center gap-2 font-medium text-green-700">
-        <CheckCircle size={16} /> Cash collection confirmed
-      </p>
+      <ul className="mt-3 space-y-2 text-gray-600">
+        <li className="flex items-center gap-2 font-medium text-green-700">
+          <CheckCircle size={16} />
+          Collected {formatDateTime(job.cashCollectedAt)}
+        </li>
 
-      <dl className="mt-2 space-y-1 text-gray-600">
-        <div>Collected: {formatDateTime(job.cashCollectedAt)}</div>
-        <div>
-          Admin verification:{" "}
-          <span className={job.cashVerifiedAt ? "font-medium text-green-700" : "font-medium text-amber-600"}>
-            {job.cashVerifiedAt ? "Verified" : "Awaiting verification"}
-          </span>
-        </div>
-        {job.cashVerifiedAt && <div>Verified: {formatDateTime(job.cashVerifiedAt)}</div>}
-      </dl>
+        <li
+          className={`flex items-center gap-2 font-medium ${
+            verified ? "text-green-700" : "text-amber-600"
+          }`}
+        >
+          {verified ? <CheckCircle size={16} /> : <Clock size={16} />}
+          {verified
+            ? `Verified by admin ${formatDateTime(job.cashVerifiedAt!)}`
+            : "Waiting for admin to verify the cash"}
+        </li>
+      </ul>
     </div>
   );
 }

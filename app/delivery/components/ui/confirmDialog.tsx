@@ -20,28 +20,40 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: Props) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef(onCancel);
+  const loadingRef = useRef(loading);
 
   useEffect(() => {
-    confirmRef.current?.focus();
-  }, []);
+    cancelRef.current = onCancel;
+    loadingRef.current = loading;
+  });
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !loading && onCancel();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loadingRef.current) cancelRef.current();
+    };
+
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel, loading]);
+
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-      onClick={() => !loading && onCancel()}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-4 backdrop-blur-sm sm:items-center"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !loading) onCancel();
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
       >
         <h2 id="confirm-title" className="text-lg font-semibold text-gray-900">
@@ -53,8 +65,7 @@ export default function ConfirmDialog({
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
             Cancel
           </Button>
-          <button ref={confirmRef} className="hidden" aria-hidden />
-          <Button variant="success" onClick={onConfirm} loading={loading}>
+          <Button variant="success" autoFocus onClick={onConfirm} loading={loading}>
             {confirmLabel}
           </Button>
         </div>

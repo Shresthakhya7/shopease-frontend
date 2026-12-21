@@ -1,159 +1,191 @@
-
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff, Home, Loader2, Lock, Mail, Package, ShoppingBag, Truck, User } from "lucide-react";
+import { AuthShell, Field, type Step } from "@/components/AuthShell";
 import { useAuth } from "@/context/authContext";
 
+const MIN_PASSWORD = 8;
+const linkClass = "font-semibold text-blue-600 hover:underline";
+
+const STEPS: Step[] = [
+    { icon: ShoppingBag, title: "Order placed", text: "Pick your items and check out." },
+    { icon: Package, title: "Packed", text: "Your order gets ready to leave." },
+    { icon: Truck, title: "Out for delivery", text: "A delivery partner brings it to you." },
+    { icon: Home, title: "Delivered", text: "It arrives at your door." },
+];
+
+const STRENGTH = [
+    { label: "Weak", bar: "bg-red-500" },
+    { label: "Fair", bar: "bg-amber-500" },
+    { label: "Good", bar: "bg-lime-600" },
+    { label: "Strong", bar: "bg-green-600" },
+];
+
+// A guide for the user only; it never blocks submission.
+function getStrength(password: string) {
+    if (password.length < MIN_PASSWORD) return 0;
+    const extras = [
+        password.length >= 12,
+        /[a-z]/.test(password) && /[A-Z]/.test(password),
+        /\d/.test(password),
+        /[^A-Za-z0-9]/.test(password),
+    ].filter(Boolean).length;
+    return Math.min(extras, 3);
+}
+
 export default function RegisterPage() {
-  const router = useRouter();
-  const { register, isAuthenticated } = useAuth();
+    const router = useRouter();
+    const { register, isAuthenticated } = useAuth();
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+    const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const [confirmTouched, setConfirmTouched] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [registered, setRegistered] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
+    const strength = getStrength(password);
+    const remaining = MIN_PASSWORD - password.length;
+    const matches = confirmPassword !== "" && password === confirmPassword;
+    const mismatch = confirmTouched && confirmPassword !== "" && !matches;
+    const passwordType = showPassword ? "text" : "password";
 
-    if (password !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
+    useEffect(() => {
+        if (isAuthenticated) router.replace("/");
+        else if (registered) router.replace("/login");
+    }, [isAuthenticated, registered, router]);
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
+    const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (loading) return;
 
-    setLoading(true);
+        const form = e.currentTarget;
+        const data = new FormData(form);
+        const name = String(data.get("name")).trim();
+        const email = String(data.get("email")).trim();
 
-    try {
-      await register(name, email, password);
+        // Show the message and move the cursor to the field that needs fixing.
+        const fail = (field: string, message: string) => {
+            setError(message);
+            (form.elements.namedItem(field) as HTMLInputElement).focus();
+        };
 
-      // Registration may or may not automatically log in.
-      router.push("/login");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Registration failed"
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+        setConfirmTouched(true);
+        if (!name) return fail("name", "Enter your full name.");
+        if (remaining > 0) return fail("password", `Password must be at least ${MIN_PASSWORD} characters.`);
+        if (!matches) return fail("confirmPassword", "Passwords do not match.");
 
-  return (
-    <main className="min-h-[80vh] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm">
-        <h1 className="text-3xl font-bold text-center">
-          Create Account
-        </h1>
+        setError("");
+        setLoading(true);
 
-        <p className="mt-2 text-center text-gray-500">
-          Join ShopEase today
-        </p>
+        try {
+            await register(name, email, password);
+            setRegistered(true);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Registration failed. Try again.");
+            setLoading(false);
+        }
+    };
 
-        {error && (
-          <p className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-            {error}
-          </p>
-        )}
+    return (
+        <AuthShell heading="From your cart to your door." steps={STEPS} brand="ShopEase" brandIcon={ShoppingBag}>
+            <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
+            <p className="mt-1 text-gray-600">Join ShopEase today</p>
 
-        <form onSubmit={handleSubmit} className="mt-7 space-y-5">
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Full Name
-            </label>
+            <div role="alert">
+                {error && (
+                    <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+                )}
+            </div>
 
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter your name"
-              className="w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
+            <form onSubmit={handleSubmit} onChange={() => error && setError("")} className="mt-5 space-y-4">
+                <Field id="name" label="Full name" icon={User} autoComplete="name" placeholder="Your name" />
+                <Field
+                    id="email"
+                    label="Email address"
+                    icon={Mail}
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="you@example.com"
+                />
+                <div>
+                    <Field
+                        id="password"
+                        label="Password"
+                        icon={Lock}
+                        type={passwordType}
+                        autoComplete="new-password"
+                        minLength={MIN_PASSWORD}
+                        placeholder="Create a password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        trailing={
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                aria-label={showPassword ? "Hide passwords" : "Show passwords"}
+                                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-lg text-gray-500 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                            >
+                                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                            </button>
+                        }
+                    />
+                    <div aria-hidden className="mt-2 grid grid-cols-4 gap-1">
+                        {STRENGTH.map((level, i) => (
+                            <span
+                                key={level.label}
+                                className={`h-1 rounded-full ${password && i <= strength ? STRENGTH[strength].bar : "bg-gray-200"}`}
+                            />
+                        ))}
+                    </div>
+                    <p aria-live="polite" className="mt-1.5 text-sm text-gray-600">
+                        {!password
+                            ? `Use at least ${MIN_PASSWORD} characters`
+                            : remaining > 0
+                              ? `${remaining} more characters needed`
+                              : `Password strength: ${STRENGTH[strength].label}`}
+                    </p>
+                </div>
+                <div>
+                    <Field
+                        id="confirmPassword"
+                        label="Confirm password"
+                        icon={Lock}
+                        type={passwordType}
+                        autoComplete="new-password"
+                        placeholder="Re-enter your password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onBlur={() => setConfirmTouched(true)}
+                        error={mismatch ? "Passwords do not match" : undefined}
+                    />
+                    <p aria-live="polite" className="text-sm text-green-700">
+                        {matches && "Passwords match"}
+                    </p>
+                </div>
+                <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {loading && <Loader2 size={18} className="animate-spin motion-reduce:hidden" aria-hidden />}
+                    {loading ? "Creating account…" : "Create account"}
+                </button>
+            </form>
 
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Email Address
-            </label>
-
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
-              className="w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Password
-            </label>
-
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Create a password"
-              className="w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Confirm Password
-            </label>
-
-            <input
-              type="password"
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm your password"
-              className="w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? "Creating Account..." : "Register"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-gray-600">
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-blue-600 hover:underline"
-          >
-            Login
-          </Link>
-        </p>
-        <p className="mt-4 text-center text-sm text-gray-600">
-          Want to deliver orders for ShopEase?{" "}
-          <Link
-            href="/delivery/register"
-            className="font-semibold text-blue-600 hover:underline"
-          >
-            Register as Delivery Partner
-          </Link>
-        </p>
-      </div>
-    </main>
-  );
+            <p className="mt-5 text-center text-sm text-gray-600">
+                Already have an account? <Link href="/login" className={linkClass}>Log in</Link>
+            </p>
+            <p className="mt-4 border-t border-gray-200 pt-4 text-center text-sm text-gray-600">
+                Want to deliver orders for ShopEase?{" "}
+                <Link href="/delivery/register" className={linkClass}>Register as a delivery partner</Link>
+            </p>
+        </AuthShell>
+    );
 }
