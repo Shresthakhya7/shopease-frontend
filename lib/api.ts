@@ -1,12 +1,10 @@
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || process.env.API_URL;
 
-/**
- * Error thrown for any non-2xx response.
- * Carries the HTTP status plus the optional `code` and `details`
- * fields from the server, so the UI can react to specific cases
- * (e.g. INSUFFICIENT_STOCK) instead of parsing message text.
- */
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.API_URL ||
+  ""
+).replace(/\/+$/, "");
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -30,14 +28,27 @@ export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
+  if (!API_URL) {
+    throw new Error(
+      "API URL is not configured. Set NEXT_PUBLIC_API_URL in your environment."
+    );
+  }
+
+  const normalizedEndpoint = endpoint.startsWith("/")
+    ? endpoint
+    : `/${endpoint}`;
+
+  const response = await fetch(
+    `${API_URL}${normalizedEndpoint}`,
+    {
+      ...options,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+    }
+  );
 
   const responseText = await response.text();
 
@@ -46,15 +57,17 @@ export async function apiRequest<T>(
   try {
     data = responseText ? JSON.parse(responseText) : {};
   } catch {
-    data = { message: responseText || "Invalid server response" };
+    data = {
+      message: responseText.startsWith("<!")
+        ? `Server returned HTML instead of JSON (${response.status})`
+        : responseText || "Invalid server response",
+    };
   }
 
   if (!response.ok) {
-    // 4xx = expected client/business errors (stock, validation, auth),
-    // handled in the UI. Only unexpected server errors are logged.
     if (response.status >= 500) {
       console.error("API Error:", {
-        endpoint,
+        endpoint: normalizedEndpoint,
         status: response.status,
         response: data,
       });
